@@ -1,3 +1,5 @@
+import { Between, MoreThan, In } from "typeorm";
+import { readingDto, paginationDto } from "./dto.js";
 import express from "express";
 import bcrypt from "bcryptjs";
 import {
@@ -19,7 +21,7 @@ function stats(rows) {
       }
     : { count: 0 };
 }
-export function createApp({ query }) {
+export function createApp({ users, sessions, readings, assignments }) {
   const app = express(),
     api = express.Router();
   app.use("/api", api);
@@ -69,24 +71,30 @@ export function createApp({ query }) {
       if (!strong(password)) return res.status(400).send(passwordHint);
       if (typeof name !== "string" || !name.trim())
         return res.status(400).send("Enter your name.");
-      user = (
-        await query(
-          "INSERT INTO users(name,email,password_hash) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id,name,role",
-          [name.trim(), address, await bcrypt.hash(password, 12)],
-        )
-      ).rows[0];
-      if (!user) return res.status(409).send("Email already registered.");
+      try {
+        const result = await users.insert({
+          name: name.trim(),
+          email: address,
+          passwordHash: await bcrypt.hash(password, 12),
+          role: "patient",
+        });
+        user = {
+          id: result.identifiers[0].id,
+          name: name.trim(),
+          role: "patient",
+        };
+      } catch (e) {
+        if (e.code === "23505")
+          return res.status(409).send("Email already registered.");
+        throw e;
+      }
     } else {
-      user = (await query("SELECT * FROM users WHERE email=$1", [address]))
-        .rows[0];
-      if (!user || !(await bcrypt.compare(password, user.password_hash)))
+      user = await users.findOneBy({ email: address });
+      if (!user || !(await bcrypt.compare(password, user.passwordHash)))
         return res.status(401).send("Incorrect email or password.");
     }
     const token = randomBytes(32).toString("hex");
-    await query("INSERT INTO sessions(token_hash,user_id) VALUES($1,$2)", [
-      hash(token),
-      user.id,
-    ]);
+    await sessions.insert({ tokenHash: hash(token), userId: user.id });
     res
       .cookie("sweety", token, {
         httpOnly: true,
@@ -97,12 +105,11 @@ export function createApp({ query }) {
       .json({ name: user.name, role: user.role });
   });
   api.use(async (req, res, next) => {
-    const user = (
-      await query(
-        "SELECT id,name,role FROM users JOIN sessions ON id=user_id WHERE token_hash=$1 AND expires>now()",
-        [req.token],
-      )
-    ).rows[0];
+    const session = await sessions.findOne({
+      where: { tokenHash: req.token, expires: MoreThan(new Date()) },
+      relations: { user: true },
+    });
+    const user = session?.user;
     if (!user) return res.status(401).send("Please log in.");
     req.user = user;
     next();
@@ -111,42 +118,33 @@ export function createApp({ query }) {
     res.json({ name: req.user.name, role: req.user.role }),
   );
   api.post("/logout", async (req, res) => {
-    await query("DELETE FROM sessions WHERE token_hash=$1", [req.token]);
+    await sessions.delete({ tokenHash: req.token });
     res.clearCookie("sweety").sendStatus(204);
   });
 
   api.get("/patients", async (req, res) => {
     if (req.user.role !== "doctor") return res.sendStatus(403);
+    const links = await assignments.findBy({ doctorId: req.user.id });
     res.json(
-      (
-        await query(
-          "SELECT id,name FROM users JOIN assignments ON patient_id=id WHERE doctor_id=$1 AND role='patient' ORDER BY name,id",
-          [req.user.id],
-        )
-      ).rows,
+      await users.find({
+        where: { id: In(links.map((l) => l.patientId)), role: "patient" },
+        select: { id: true, name: true },
+        order: { name: "ASC", id: "ASC" },
+      }),
     );
   });
   api.use("/readings", (req, res, next) =>
     req.user.role === "patient" ? next() : res.sendStatus(403),
   );
+  const readingFields = { id: true, day: true, slot: true, value: true };
   api.get("/readings", async (req, res) => {
-    const { page = "1", limit = "20" } = req.query;
-    if (
-      ![page, limit].every(
-        (n) => typeof n === "string" && /^[1-9]\d{0,7}$/.test(n),
-      ) ||
-      +limit > 100
-    )
-      return res
-        .status(400)
-        .send("Enter a positive page and limit (maximum 100 per page).");
     res.json(
-      (
-        await query(
-          "SELECT id,day::text,slot,value FROM readings WHERE user_id=$1 ORDER BY day DESC,slot LIMIT $2 OFFSET $3",
-          [req.user.id, +limit, (page - 1) * limit],
-        )
-      ).rows,
+      await readings.find({
+        where: { userId: req.user.id },
+        select: readingFields,
+        order: { day: "DESC", slot: "ASC" },
+        ...paginationDto(req.query),
+      }),
     );
   });
   api.get("/reports", async (req, res) => {
@@ -156,12 +154,11 @@ export function createApp({ query }) {
       if (
         typeof patient !== "string" ||
         !/^\d{1,9}$/.test(patient) ||
-        !(
-          await query(
-            "SELECT 1 FROM assignments JOIN users ON id=patient_id WHERE doctor_id=$1 AND patient_id=$2 AND role='patient'",
-            [req.user.id, patient],
-          )
-        ).rows.length
+        !(await assignments.existsBy({
+          doctorId: req.user.id,
+          patientId: Number(patient),
+          patient: { role: "patient" },
+        }))
       )
         return res.sendStatus(403);
     } else if (req.query.patient !== undefined) return res.sendStatus(403);
@@ -169,12 +166,16 @@ export function createApp({ query }) {
     const error = validate({ day, slot: 0, value: 100 });
     if (error) return res.status(400).send(error);
     const first = day.slice(0, 7) + "-01";
-    const rows = (
-      await query(
-        "SELECT id,day::text,slot,value FROM readings WHERE user_id=$1 AND day BETWEEN ($2::date - interval '1 month')::date AND $3::date ORDER BY day,slot",
-        [patient, first, day],
-      )
-    ).rows;
+    const start = new Date(first);
+    start.setUTCMonth(start.getUTCMonth() - 1);
+    const rows = await readings.find({
+      where: {
+        userId: Number(patient),
+        day: Between(start.toISOString().slice(0, 10), day),
+      },
+      select: readingFields,
+      order: { day: "ASC", slot: "ASC" },
+    });
     const daily = rows.filter((r) => r.day === day);
     const month = rows.filter((r) => r.day >= first);
     res.json({
@@ -188,30 +189,27 @@ export function createApp({ query }) {
     });
   });
   async function save(req, res) {
-    const error = validate(req.body || {});
-    if (error) return res.status(400).send(error);
-    const { day, slot, value } = req.body;
-    const args = [req.user.id, day, slot, value];
+    const reading = readingDto(req.body);
+    const { day, slot } = reading;
+    const userId = req.user.id;
     const id = req.params.id;
     try {
-      const result = id
-        ? await query(
-            "UPDATE readings SET day=$2,slot=$3,value=$4 WHERE user_id=$1 AND id=$5 RETURNING id",
-            [...args, id],
-          )
-        : await query(
-            "INSERT INTO readings(user_id,day,slot,value) VALUES($1,$2,$3,$4) RETURNING id",
-            args,
-          );
-      if (!result.rows.length)
-        return res.status(404).send("Reading not found.");
-      res.status(id ? 200 : 201).json(result.rows[0]);
+      if (!id) {
+        const result = await readings.insert({ ...reading, userId });
+        return res.status(201).json(result.identifiers[0]);
+      }
+      const result = await readings
+        .createQueryBuilder()
+        .update()
+        .set(reading)
+        .where({ userId, id })
+        .returning(["id"])
+        .execute();
+      if (!result.raw.length) return res.status(404).send("Reading not found.");
+      res.json(result.raw[0]);
     } catch (e) {
       if (e.code !== "23505") throw e;
-      const { rows } = await query(
-        "SELECT id FROM readings WHERE user_id=$1 AND day=$2",
-        [req.user.id, day],
-      );
+      const rows = await readings.findBy({ userId, day });
       res
         .status(409)
         .send(
@@ -226,14 +224,18 @@ export function createApp({ query }) {
   api.post("/readings", save);
   api.put("/readings/:id", save);
   api.delete("/readings/:id", async (req, res) => {
-    const { rows } = await query(
-      "DELETE FROM readings WHERE user_id=$1 AND id=$2 RETURNING id",
-      [req.user.id, req.params.id],
-    );
-    res.sendStatus(rows.length ? 204 : 404);
+    const result = await readings
+      .createQueryBuilder()
+      .delete()
+      .where({ userId: req.user.id, id: req.params.id })
+      .returning(["id"])
+      .execute();
+    res.sendStatus(result.raw.length ? 204 : 404);
   });
   api.use((err, req, res, next) => {
-    if (err.status === 400 || ["22P02", "22003"].includes(err.code))
+    if (err.status === 400)
+      return res.status(400).send(err.type ? "Invalid request." : err.message);
+    if (["22P02", "22003"].includes(err.code))
       return res.status(400).send("Invalid request.");
     console.error(err.message);
     res.status(500).send("Something went wrong. Please try again.");

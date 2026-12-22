@@ -23,7 +23,7 @@ Open http://localhost:3000 and sign in with `demo@example.com` and `Sweety@123`,
 
 With no configuration, PGlite runs embedded PostgreSQL and persists data in `.data/`. Stop the API before running the seed in this mode. Only one process should open that directory at a time.
 
-To use a standalone PostgreSQL server, create a database with `createdb sweety` under a role that can create tables. Copy `.env.example` to `.env` and set `DATABASE_URL` to your connection string, for example `postgresql://localhost:5432/sweety`. Set this before seeding or starting. Both commands apply [the schema](server/schema.sql) automatically. The two database options have separate data.
+To use a standalone PostgreSQL server, create a database with `createdb sweety` under a role that can create tables. Copy `.env.example` to `.env` and set `DATABASE_URL` to your connection string, for example `postgresql://localhost:5432/sweety`. Set this before seeding or starting. Both commands run pending [TypeORM migrations](server/migrations) automatically. Run `npm run migrate` to apply them separately with the local server stopped. The first migration adopts existing Sweety tables and deliberately blocks destructive rollback. Take a backup before schema changes. Update [entity definitions](server/entities.js) and register each new timestamped migration in server/db.js. Automatic schema synchronization is disabled. Express validates reading and pagination DTOs before calling repositories. The two database options have separate data.
 
 ## Development and tests
 

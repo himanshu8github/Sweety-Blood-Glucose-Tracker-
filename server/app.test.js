@@ -95,12 +95,10 @@ test("doctor can only read assigned reports", async () => {
     .send({ ...account, email: "doc@example.org", role: "doctor" })
     .expect(200);
   await doctor.get("/api/patients").expect(403);
-  await db.query(
-    "UPDATE users SET role='doctor' WHERE email='doc@example.org'",
-  );
-  await db.query(
-    "INSERT INTO assignments SELECT d.id,p.id FROM users d, users p WHERE d.role='doctor' AND p.email='a@example.org'",
-  );
+  const doc = await db.users.findOneByOrFail({ email: "doc@example.org" });
+  const patient = await db.users.findOneByOrFail({ email: account.email });
+  await db.users.update(doc.id, { role: "doctor" });
+  await db.assignments.insert({ doctorId: doc.id, patientId: patient.id });
   const { body } = await doctor.get("/api/patients").expect(200);
   assert.equal(body.length, 1);
   const url = "/api/reports?day=2024-01-01&patient=";
@@ -123,4 +121,25 @@ test("rejects weak or oversized passwords", async () => {
       .send({ ...account, credential: await protect(password, key) })
       .expect(400, /8.*14/);
   }
+});
+
+test("database constraints reject invalid readings even outside Express", async () => {
+  const { id: userId } = await db.users.findOneByOrFail({
+    email: account.email,
+  });
+  for (const invalid of [{ slot: 4 }, { value: 601 }]) {
+    await assert.rejects(db.readings.insert({ ...r, userId, ...invalid }), {
+      code: "23514",
+    });
+  }
+});
+test("reading DTO ignores ownership fields and rejects invalid pagination", async () => {
+  const entry = { day: "2023-05-03", slot: 0, value: 105 };
+  await a
+    .post("/api/readings")
+    .send({ ...entry, userId: 999, id: 999 })
+    .expect(201);
+  const result = await a.get("/api/reports?day=" + entry.day).expect(200);
+  assert.equal(result.body.daily[0].value, 105);
+  await a.get("/api/readings?limit=101").expect(400);
 });

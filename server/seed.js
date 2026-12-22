@@ -2,57 +2,63 @@ import { connect } from "./db.js";
 import bcrypt from "bcryptjs";
 import { today } from "../shared.js";
 const db = await connect();
+
+async function demoUser(name, email, password, role) {
+  const user = await db.users.findOneBy({ email });
+  if (!user) {
+    const result = await db.users.insert({
+      name,
+      email,
+      role,
+      passwordHash: await bcrypt.hash(password, 12),
+    });
+    return { id: result.identifiers[0].id, created: true };
+  }
+  if (user.role !== role) throw Error("Demo account conflict");
+  if (
+    role === "patient" &&
+    (await bcrypt.compare("SweetyDemo123", user.passwordHash))
+  ) {
+    await db.users.update(user.id, {
+      passwordHash: await bcrypt.hash(password, 12),
+    });
+  } else if (!(await bcrypt.compare(password, user.passwordHash)))
+    throw Error("Demo account conflict");
+  return { id: user.id, created: false };
+}
 try {
-  const { rows } = await db.query(
-    "INSERT INTO users(name,email,password_hash) VALUES('Himanshu Choudhary','demo@example.com',$1) ON CONFLICT DO NOTHING RETURNING id",
-    [await bcrypt.hash("Sweety@123", 12)],
+  const patient = await demoUser(
+    "Himanshu Choudhary",
+    "demo@example.com",
+    "Sweety@123",
+    "patient",
   );
-  if (rows.length) {
+  if (patient.created) {
+    const samples = [];
+    const end = Date.parse(today());
     for (let i = 0; i < 62; i++) {
+      const day = new Date(end - i * 86400000).toISOString().slice(0, 10);
       for (let slot = 0; slot < (i ? 4 : 3); slot++) {
-        await db.query(
-          "INSERT INTO readings(user_id,day,slot,value) VALUES($1,$2::date-$3::int,$4,$5)",
-          [
-            rows[0].id,
-            today(),
-            i,
-            slot,
-            [94, 128, 139, 118][slot] +
-              Math.round(12 * Math.sin(i * 1.7 + slot) + 7 * Math.cos(i * 0.5)),
-          ],
-        );
+        const value =
+          [94, 128, 139, 118][slot] +
+          Math.round(12 * Math.sin(i * 1.7 + slot) + 7 * Math.cos(i * 0.5));
+        samples.push({ userId: patient.id, day, slot, value });
       }
     }
-    console.log("Demo created");
+    await db.readings.insert(samples);
   }
-  const patient = (
-    await db.query(
-      "SELECT * FROM users WHERE email='demo@example.com' AND role='patient'",
-    )
-  ).rows[0];
-  if (!patient) throw Error("Demo account conflict");
-  if (await bcrypt.compare("SweetyDemo123", patient.password_hash)) {
-    await db.query("UPDATE users SET password_hash=$1 WHERE id=$2", [
-      await bcrypt.hash("Sweety@123", 12),
-      patient.id,
-    ]);
-  } else if (!(await bcrypt.compare("Sweety@123", patient.password_hash)))
-    throw Error("Demo account conflict");
-  await db.query(
-    "INSERT INTO users(name,email,password_hash,role) VALUES('Dr. Meera Shah','doctor@example.com',$1,'doctor') ON CONFLICT DO NOTHING",
-    [await bcrypt.hash("Doctor@123", 12)],
+  const doctor = await demoUser(
+    "Dr. Meera Shah",
+    "doctor@example.com",
+    "Doctor@123",
+    "doctor",
   );
-  const doctor = (
-    await db.query(
-      "SELECT * FROM users WHERE email='doctor@example.com' AND role='doctor'",
-    )
-  ).rows[0];
-  if (!doctor || !(await bcrypt.compare("Doctor@123", doctor.password_hash)))
-    throw Error("Doctor account conflict");
-  await db.query(
-    "INSERT INTO assignments VALUES($1,$2) ON CONFLICT DO NOTHING",
-    [doctor.id, patient.id],
-  );
+  await db.assignments
+    .createQueryBuilder()
+    .insert()
+    .values({ doctorId: doctor.id, patientId: patient.id })
+    .orIgnore()
+    .execute();
   console.log("Demo patient and doctor ready");
 } finally {
   await db.close();
