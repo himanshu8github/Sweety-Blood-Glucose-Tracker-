@@ -14,7 +14,12 @@ async function lockLocalDatabase() {
   try {
     await once(lock, "listening");
   } catch (error) {
-    if (error.code !== "EADDRINUSE") throw error;
+    if (
+      !(error instanceof Error) ||
+      !("code" in error) ||
+      error.code !== "EADDRINUSE"
+    )
+      throw error;
     throw new Error(
       "Sweety database busy. Stop the other server or seed process first (local lock port 35432).",
     );
