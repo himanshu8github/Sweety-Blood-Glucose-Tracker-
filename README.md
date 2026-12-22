@@ -1,6 +1,6 @@
 # Sweety
 
-A React glucose diary with an Express API and PostgreSQL. Select a date to compare that day, the month so far and the previous calendar month. Use the pencil to change a reading or move it to another day.
+A TypeScript React glucose diary with an Express API and PostgreSQL. Select a date to compare that day, the month so far and the previous calendar month. Use the pencil to change a reading or move it to another day.
 
 ![Dashboard with sample readings](docs/dashboard.png)
 
@@ -8,7 +8,7 @@ A React glucose diary with an Express API and PostgreSQL. Select a date to compa
 
 ## Run locally
 
-Use Node.js 24 and npm. From the repository root run the following commands.
+Use Node.js 24.12+ and npm. From the repository root run the following commands.
 
 ```sh
 npm ci
@@ -23,11 +23,12 @@ Open http://localhost:3000 and sign in with `demo@example.com` and `Sweety@123`,
 
 With no configuration, PGlite runs embedded PostgreSQL and persists data in `.data/`. Stop the API before running the seed in this mode. Only one process should open that directory at a time.
 
-To use a standalone PostgreSQL server, create a database with `createdb sweety` under a role that can create tables. Copy `.env.example` to `.env` and set `DATABASE_URL` to your connection string, for example `postgresql://localhost:5432/sweety`. Set this before seeding or starting. Both commands run pending [TypeORM migrations](server/migrations) automatically. Run `npm run migrate` to apply them separately with the local server stopped. The first migration adopts existing Sweety tables and deliberately blocks destructive rollback. Take a backup before schema changes. Update [entity definitions](server/entities.js) and register each new timestamped migration in server/db.js. Automatic schema synchronization is disabled. Express validates reading and pagination DTOs before calling repositories. The two database options have separate data.
+To use a standalone PostgreSQL server, create a database with `createdb sweety` under a role that can create tables. Copy `.env.example` to `.env` and set `DATABASE_URL` to your connection string, for example `postgresql://localhost:5432/sweety`. Set this before seeding or starting. Both commands run pending [TypeORM migrations](server/migrations) automatically. Run `npm run migrate` to apply them separately with the local server stopped. The first migration adopts existing Sweety tables and deliberately blocks destructive rollback. Take a backup before schema changes. Update [entity definitions](server/entities.ts) and register each new timestamped migration in server/db.ts. Automatic schema synchronization is disabled. Express validates reading and pagination DTOs before calling repositories. The two database options have separate data.
 
 ## Development and tests
 
 - Run `npm start` for the API and `npm run dev` in another terminal for the Vite client. Open http://localhost:5173. Vite proxies /api to the configured PORT (default 3000).
+- Run `npm run typecheck` for strict checks across the React client, Express API, migrations and tests. Node runs the server TypeScript directly.
 - Run `npm test` for Supertest integration tests against a fresh in-memory PGlite database. They cover authentication, ownership, validation, daily limits and month boundaries.
 - Run `npm run build` to refresh the client served by Express.
 

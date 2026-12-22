@@ -2,8 +2,8 @@ import "dotenv/config";
 import "reflect-metadata";
 import { DataSource } from "typeorm";
 import { PGliteDriver } from "typeorm-pglite";
-import { User, Reading, Session, Assignment } from "./entities.js";
-import { Initial1797900000000 } from "./migrations/Initial1797900000000.js";
+import { User, Reading, Session, Assignment } from "./entities.ts";
+import { Initial1797900000000 } from "./migrations/Initial1797900000000.ts";
 import { createServer } from "node:net";
 import { once } from "node:events";
 
@@ -34,7 +34,7 @@ export async function connect(test = false) {
       : {
           driver: new PGliteDriver({
             dataDir: test ? "memory://" : ".data",
-            parsers: { 1082: (value) => value },
+            parsers: { 1082: (value: string) => value },
           }).driver,
         }),
     entities: [User, Reading, Session, Assignment],
@@ -59,3 +59,5 @@ export async function connect(test = false) {
     },
   };
 }
+
+export type Database = Awaited<ReturnType<typeof connect>>;

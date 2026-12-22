@@ -1,17 +1,18 @@
+import type { QueryRunner, MigrationInterface } from "typeorm";
 import { Table, TableColumn, TableCheck } from "typeorm";
 // Fixed snapshot. Older Sweety installations already have some or all tables.
-export class Initial1797900000000 {
-  async up(runner) {
+export class Initial1797900000000 implements MigrationInterface {
+  async up(runner: QueryRunner) {
     const id = {
       name: "id",
       type: "integer",
       isPrimary: true,
       isGenerated: true,
-      generationStrategy: "increment",
+      generationStrategy: "increment" as const,
     };
-    const text = (name) => ({ name, type: "text" });
+    const text = (name: string) => ({ name, type: "text" });
     const role = { ...text("role"), default: "'patient'" };
-    const userKey = (name) => ({
+    const userKey = (name: string) => ({
       columnNames: [name],
       referencedTableName: "users",
       referencedColumnNames: ["id"],
@@ -76,7 +77,7 @@ export class Initial1797900000000 {
     await runner.createTable(
       new Table({
         name: "assignments",
-        columns: keys.map((name) => ({
+        columns: keys.map((name: string) => ({
           name,
           type: "integer",
           isPrimary: true,

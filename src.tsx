@@ -1,4 +1,9 @@
-import { strong, protect, passwordHint } from "./shared.js";
+import type { Profile, ReadingRecord, Reports } from "./shared.ts";
+type Login = (profile: Profile | null) => void;
+type Patient = { id: number; name: string };
+type Draft = Pick<ReadingRecord, "day" | "slot"> &
+  Partial<ReadingRecord> & { remove?: boolean };
+import { strong, protect, passwordHint } from "./shared.ts";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -20,17 +25,21 @@ import {
   CalendarDays,
   CalendarRange,
 } from "lucide-react";
-import { slots, today, validate } from "./shared";
+import { slots, today, validate } from "./shared.ts";
 import "./style.css";
 
-async function api(path, method = "GET", body) {
+async function api<T = void>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
   const res = await fetch("/api/" + path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw Error(await res.text());
-  if (res.status !== 204) return res.json();
+  return res.status === 204 ? (undefined as T) : res.json();
 }
 function Brand() {
   return (
@@ -40,21 +49,22 @@ function Brand() {
     </strong>
   );
 }
-function Auth({ login }) {
+function Auth({ login }: { login: Login }) {
   const [visible, show] = useState(false);
   const [signup, set] = useState(false),
     [error, fail] = useState("");
-  async function submit(e) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     try {
-      const { password, ...fields } = Object.fromEntries(
-        new FormData(e.target),
+      const { password: raw, ...fields } = Object.fromEntries(
+        new FormData(e.currentTarget),
       );
+      const password = String(raw);
       if (signup && !strong(password)) return fail(passwordHint);
-      fields.credential = await protect(password, await api("key"));
-      login(await api(signup ? "register" : "login", "POST", fields));
+      fields.credential = await protect(password, await api<JsonWebKey>("key"));
+      login(await api<Profile>(signup ? "register" : "login", "POST", fields));
     } catch (e) {
-      fail(e.message);
+      fail(e instanceof Error ? e.message : "Request failed.");
     }
   }
   return (
@@ -112,27 +122,42 @@ function Auth({ login }) {
     </main>
   );
 }
-const shift = (day, n) =>
+const shift = (day: string, n: number) =>
   new Date(Date.parse(day) + 86400000 * n).toISOString().slice(0, 10);
-const fmt = (day) =>
+const fmt = (day: string) =>
   new Date(day).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
     timeZone: "UTC",
   });
-function Editor({ reading, close, saved, remove }) {
-  const dialog = useRef();
+function Editor({
+  reading,
+  close,
+  saved,
+  remove,
+}: {
+  reading: Draft;
+  close: () => void;
+  saved: (day: string) => void;
+  remove?: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [error, fail] = useState("");
   useEffect(() => {
-    dialog.current.showModal();
+    dialog.current?.showModal();
   }, []);
-  async function submit(e) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const data = Object.fromEntries(new FormData(e.target));
-    data.slot = Number(data.slot);
-    if (data.value) data.value = Number(data.value);
-    if (!remove && validate(data)) return fail(validate(data));
+    const form = new FormData(e.currentTarget);
+    const value = form.get("value");
+    const data = {
+      day: String(form.get("day")),
+      slot: Number(form.get("slot")),
+      value: value ? Number(value) : null,
+    };
+    const error = validate(data);
+    if (!remove && error) return fail(error);
     try {
       await api(
         "readings" + (reading.id ? "/" + reading.id : ""),
@@ -141,7 +166,7 @@ function Editor({ reading, close, saved, remove }) {
       );
       saved(remove ? reading.day : data.day);
     } catch (e) {
-      fail(e.message);
+      fail(e instanceof Error ? e.message : "Request failed.");
     }
   }
   return (
@@ -204,7 +229,7 @@ function Editor({ reading, close, saved, remove }) {
     </dialog>
   );
 }
-function Trend({ rows, day }) {
+function Trend({ rows, day }: { rows: ReadingRecord[]; day: string }) {
   const days = Array.from({ length: Number(day.slice(-2)) }, (_, i) => i + 1);
   const points = days.flatMap((d) => {
     const values = rows.filter((r) => Number(r.day.slice(-2)) === d);
@@ -216,8 +241,8 @@ function Trend({ rows, day }) {
   const vals = points.map((p) => p[1]);
   const min = Math.floor((Math.min(...vals) - 5) / 10) * 10;
   const step = Math.ceil((Math.max(...vals) - min + 5) / 40) * 10;
-  const x = (d) => 42 + (465 * (d - 1)) / Math.max(1, days.length - 1),
-    y = (v) => 186 - (40 * (v - min)) / step;
+  const x = (d: number) => 42 + (465 * (d - 1)) / Math.max(1, days.length - 1),
+    y = (v: number) => 186 - (40 * (v - min)) / step;
   const path = points.map(([d, v]) => x(d) + "," + y(v)).join(" ");
   return (
     <svg
@@ -253,7 +278,12 @@ function Trend({ rows, day }) {
       <polygon
         fill="url(#shade)"
         points={
-          x(points[0][0]) + ",186 " + path + " " + x(points.at(-1)[0]) + ",186"
+          x(points[0][0]) +
+          ",186 " +
+          path +
+          " " +
+          x(points[points.length - 1][0]) +
+          ",186"
         }
       />
       <polyline
@@ -281,22 +311,22 @@ function Trend({ rows, day }) {
     </svg>
   );
 }
-function Dashboard({ user, login }) {
+function Dashboard({ user, login }: { user: Profile; login: Login }) {
   const doctor = user.role === "doctor";
-  const [patients, list] = useState(null),
+  const [patients, list] = useState<Patient[] | null>(null),
     [patient, choose] = useState("");
   useEffect(() => {
     if (doctor)
-      api("patients")
+      api<Patient[]>("patients")
         .then((rows) => {
           list(rows);
           choose(String(rows[0]?.id || ""));
         })
-        .catch((e) => fail(e.message));
+        .catch((e) => fail(e instanceof Error ? e.message : "Request failed."));
   }, [doctor]);
   const [day, select] = useState(today),
-    [data, set] = useState(null),
-    [edit, open] = useState(null),
+    [data, set] = useState<Reports | null>(null),
+    [edit, open] = useState<Draft | null>(null),
     [version, reload] = useState(0),
     [error, fail] = useState("");
   useEffect(() => {
@@ -304,12 +334,12 @@ function Dashboard({ user, login }) {
     set(null);
     fail("");
     if (doctor && !patient) return;
-    api("reports?day=" + day + (doctor ? "&patient=" + patient : ""))
+    api<Reports>("reports?day=" + day + (doctor ? "&patient=" + patient : ""))
       .then((r) => {
         if (live) set(r);
       })
       .catch((e) => {
-        if (live) fail(e.message);
+        if (live) fail(e instanceof Error ? e.message : "Request failed.");
       });
     return () => {
       live = false;
@@ -365,7 +395,9 @@ function Dashboard({ user, login }) {
                 </label>
               ) : (
                 <p>
-                  {patients ? "No patients assigned yet." : "Loading patients..."}
+                  {patients
+                    ? "No patients assigned yet."
+                    : "Loading patients..."}
                 </p>
               )
             ) : (
@@ -429,7 +461,7 @@ function Dashboard({ user, login }) {
                     <p>{dates[i]}</p>
                     {s.count ? (
                       <div className="metrics">
-                        {["average", "low", "high"].map((k, j) => (
+                        {(["average", "low", "high"] as const).map((k, j) => (
                           <div key={k}>
                             {["Average", "Lowest", "Highest"][j]}
                             <b>{s[k]}</b>
@@ -508,9 +540,9 @@ function Dashboard({ user, login }) {
   );
 }
 function App() {
-  const [user, login] = useState();
+  const [user, login] = useState<Profile | null>();
   useEffect(() => {
-    api("me")
+    api<Profile>("me")
       .then(login)
       .catch(() => login(null));
   }, []);
@@ -520,4 +552,4 @@ function App() {
     <Auth login={login} />
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")!).render(<App />);

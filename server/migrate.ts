@@ -1,4 +1,4 @@
-import { connect } from "./db.js";
+import { connect } from "./db.ts";
 const db = await connect();
 try {
   console.log("Database migrations complete.");

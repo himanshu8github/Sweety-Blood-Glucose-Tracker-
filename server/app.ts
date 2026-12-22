@@ -1,5 +1,19 @@
+import type { Database } from "./db.ts";
+import type { Profile, ReadingRecord, Summary, Reports } from "../shared.ts";
+import type { Request, Response, NextFunction } from "express";
+declare global {
+  namespace Express {
+    interface Request {
+      token: string;
+      user: Profile & { id: number };
+    }
+  }
+}
+function duplicate(e: unknown) {
+  return e instanceof Error && "code" in e && e.code === "23505";
+}
 import { Between, MoreThan, In } from "typeorm";
-import { readingDto, paginationDto } from "./dto.js";
+import { readingDto, paginationDto } from "./dto.ts";
 import express from "express";
 import bcrypt from "bcryptjs";
 import {
@@ -8,9 +22,9 @@ import {
   generateKeyPairSync,
   privateDecrypt,
 } from "node:crypto";
-import { slots, validate, strong, passwordHint } from "../shared.js";
-const hash = (s) => createHash("sha256").update(s).digest("hex");
-function stats(rows) {
+import { slots, validate, strong, passwordHint } from "../shared.ts";
+const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+function stats(rows: ReadingRecord[]): Summary {
   const v = rows.map((r) => r.value);
   return v.length
     ? {
@@ -21,7 +35,12 @@ function stats(rows) {
       }
     : { count: 0 };
 }
-export function createApp({ users, sessions, readings, assignments }) {
+export function createApp({
+  users,
+  sessions,
+  readings,
+  assignments,
+}: Database) {
   const app = express(),
     api = express.Router();
   app.use("/api", api);
@@ -84,7 +103,7 @@ export function createApp({ users, sessions, readings, assignments }) {
           role: "patient",
         };
       } catch (e) {
-        if (e.code === "23505")
+        if (duplicate(e))
           return res.status(409).send("Email already registered.");
         throw e;
       }
@@ -150,10 +169,11 @@ export function createApp({ users, sessions, readings, assignments }) {
   api.get("/reports", async (req, res) => {
     let patient = req.user.id;
     if (req.user.role === "doctor") {
-      patient = req.query.patient;
+      const selected = req.query.patient;
+      if (typeof selected !== "string") return res.sendStatus(403);
+      patient = Number(selected);
       if (
-        typeof patient !== "string" ||
-        !/^\d{1,9}$/.test(patient) ||
+        !/^\d{1,9}$/.test(selected) ||
         !(await assignments.existsBy({
           doctorId: req.user.id,
           patientId: Number(patient),
@@ -163,6 +183,8 @@ export function createApp({ users, sessions, readings, assignments }) {
         return res.sendStatus(403);
     } else if (req.query.patient !== undefined) return res.sendStatus(403);
     const day = req.query.day;
+    if (typeof day !== "string")
+      return res.status(400).send("Choose a valid date.");
     const error = validate({ day, slot: 0, value: 100 });
     if (error) return res.status(400).send(error);
     const first = day.slice(0, 7) + "-01";
@@ -186,9 +208,9 @@ export function createApp({ users, sessions, readings, assignments }) {
         stats(month),
         stats(rows.filter((r) => r.day < first)),
       ],
-    });
+    } satisfies Reports);
   });
-  async function save(req, res) {
+  async function save(req: Request, res: Response) {
     const reading = readingDto(req.body);
     const { day, slot } = reading;
     const userId = req.user.id;
@@ -208,7 +230,7 @@ export function createApp({ users, sessions, readings, assignments }) {
       if (!result.raw.length) return res.status(404).send("Reading not found.");
       res.json(result.raw[0]);
     } catch (e) {
-      if (e.code !== "23505") throw e;
+      if (!duplicate(e)) throw e;
       const rows = await readings.findBy({ userId, day });
       res
         .status(409)
@@ -232,13 +254,22 @@ export function createApp({ users, sessions, readings, assignments }) {
       .execute();
     res.sendStatus(result.raw.length ? 204 : 404);
   });
-  api.use((err, req, res, next) => {
-    if (err.status === 400)
-      return res.status(400).send(err.type ? "Invalid request." : err.message);
-    if (["22P02", "22003"].includes(err.code))
-      return res.status(400).send("Invalid request.");
-    console.error(err.message);
-    res.status(500).send("Something went wrong. Please try again.");
-  });
+  api.use(
+    (
+      err: Error & { status?: number; type?: string; code?: string },
+      req: Request,
+      res: Response,
+      next: NextFunction,
+    ) => {
+      if (err.status === 400)
+        return res
+          .status(400)
+          .send(err.type ? "Invalid request." : err.message);
+      if (["22P02", "22003"].includes(err.code ?? ""))
+        return res.status(400).send("Invalid request.");
+      console.error(err.message);
+      res.status(500).send("Something went wrong. Please try again.");
+    },
+  );
   return app;
 }

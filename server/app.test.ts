@@ -1,9 +1,9 @@
-import { protect } from "../shared.js";
+import { protect } from "../shared.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
-import { createApp } from "./app.js";
-import { connect } from "./db.js";
+import { createApp } from "./app.ts";
+import { connect } from "./db.ts";
 const db = await connect(true);
 after(() => db.close());
 const app = createApp(db);

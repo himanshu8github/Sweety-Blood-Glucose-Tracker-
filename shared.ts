@@ -1,3 +1,27 @@
+export type Role = "doctor" | "patient";
+export interface Profile {
+  name: string;
+  role: Role;
+}
+export interface ReadingInput {
+  day: string;
+  slot: number;
+  value: number;
+}
+export interface ReadingRecord extends ReadingInput {
+  id: number;
+}
+export interface Summary {
+  count: number;
+  high?: number;
+  low?: number;
+  average?: string;
+}
+export interface Reports {
+  daily: ReadingRecord[];
+  month: ReadingRecord[];
+  stats: Summary[];
+}
 export const slots = [
   "Morning (fasting)",
   "After breakfast",
@@ -6,7 +30,11 @@ export const slots = [
 ];
 export const today = () =>
   new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-export function validate({ day, slot, value }) {
+export function validate({
+  day,
+  slot,
+  value,
+}: Record<keyof ReadingInput, unknown>) {
   if (
     typeof day !== "string" ||
     !/^\d{4}-\d\d-\d\d$/.test(day) ||
@@ -16,15 +44,21 @@ export function validate({ day, slot, value }) {
   )
     return "Choose a valid date.";
   if (day > today()) return "Date cannot be in the future.";
-  if (!Number.isInteger(slot) || !slots[slot]) return "Choose a time slot.";
+  if (typeof slot !== "number" || !Number.isInteger(slot) || !slots[slot])
+    return "Choose a time slot.";
   if (value == null || value === "") return "Please enter a glucose value.";
-  if (!Number.isInteger(value) || value < 40 || value > 600)
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 40 ||
+    value > 600
+  )
     return "Enter a whole number between 40 and 600 mg/dl.";
 }
 
 export const passwordHint =
   "Use 8-14 characters with uppercase, lowercase, a number and a special character.";
-export function strong(password) {
+export function strong(password: string) {
   return (
     /^[^\s]{8,14}$/u.test(password) &&
     /[A-Z]/.test(password) &&
@@ -33,7 +67,7 @@ export function strong(password) {
     /[^a-zA-Z0-9\s]/.test(password)
   );
 }
-export async function protect(password, key) {
+export async function protect(password: string, key: JsonWebKey) {
   const bytes = new TextEncoder().encode(password);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const publicKey = await crypto.subtle.importKey(

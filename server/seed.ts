@@ -1,9 +1,15 @@
-import { connect } from "./db.js";
+import type { Role } from "../shared.ts";
+import { connect } from "./db.ts";
 import bcrypt from "bcryptjs";
-import { today } from "../shared.js";
+import { today } from "../shared.ts";
 const db = await connect();
 
-async function demoUser(name, email, password, role) {
+async function demoUser(
+  name: string,
+  email: string,
+  password: string,
+  role: Role,
+) {
   const user = await db.users.findOneBy({ email });
   if (!user) {
     const result = await db.users.insert({

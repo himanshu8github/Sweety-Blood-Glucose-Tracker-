@@ -1,14 +1,37 @@
+import type { Profile, ReadingRecord } from "../shared.ts";
+export interface User extends Profile {
+  id: number;
+  email: string;
+  passwordHash: string;
+}
+interface Session {
+  tokenHash: string;
+  expires: Date;
+  userId: number;
+  user: User;
+}
+interface Reading extends ReadingRecord {
+  userId: number;
+  user: User;
+}
+interface Assignment {
+  doctorId: number;
+  patientId: number;
+  doctor: User;
+  patient: User;
+}
 import { EntitySchema } from "typeorm";
-const id = { type: Number, primary: true, generated: "increment" };
-const text = { type: "text" };
-const userRelation = (name) => ({
-  type: "many-to-one",
-  target: "User",
-  joinColumn: { name },
-  nullable: false,
-  onDelete: "CASCADE",
-});
-export const User = new EntitySchema({
+const id = { type: Number, primary: true, generated: "increment" as const };
+const text = { type: "text" as const };
+const userRelation = (name: string) =>
+  ({
+    type: "many-to-one",
+    target: "User",
+    joinColumn: { name },
+    nullable: false,
+    onDelete: "CASCADE",
+  }) as const;
+export const User = new EntitySchema<User>({
   name: "User",
   tableName: "users",
   columns: {
@@ -20,7 +43,7 @@ export const User = new EntitySchema({
   },
   checks: [{ expression: "role IN ('patient','doctor')" }],
 });
-export const Session = new EntitySchema({
+export const Session = new EntitySchema<Session>({
   name: "Session",
   tableName: "sessions",
   columns: {
@@ -33,7 +56,7 @@ export const Session = new EntitySchema({
   },
   relations: { user: userRelation("user_id") },
 });
-export const Reading = new EntitySchema({
+export const Reading = new EntitySchema<Reading>({
   name: "Reading",
   tableName: "readings",
   columns: {
@@ -50,7 +73,7 @@ export const Reading = new EntitySchema({
     { expression: "value BETWEEN 40 AND 600" },
   ],
 });
-export const Assignment = new EntitySchema({
+export const Assignment = new EntitySchema<Assignment>({
   name: "Assignment",
   tableName: "assignments",
   columns: {
