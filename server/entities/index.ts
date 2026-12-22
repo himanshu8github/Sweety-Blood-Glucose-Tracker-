@@ -1,4 +1,4 @@
-export { User } from "./user.entity.ts";
-export { Session } from "./session.entity.ts";
-export { Reading } from "./reading.entity.ts";
-export { Assignment } from "./assignment.entity.ts";
+export { UserEntity } from './user.entity.ts';
+export { SessionEntity } from './session.entity.ts';
+export { ReadingEntity } from './reading.entity.ts';
+export { AssignmentEntity } from './assignment.entity.ts';

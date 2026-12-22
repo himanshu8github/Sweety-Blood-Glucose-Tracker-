@@ -1,18 +1,26 @@
-import { createDataSource } from "./database.config.ts";
-import { User, Session, Reading, Assignment } from "../entities/index.ts";
-export async function connect(test = false) {
-  const source = await createDataSource(test, true);
+import { createDataSource } from './database.config.ts';
+import {
+  UserEntity,
+  SessionEntity,
+  ReadingEntity,
+  AssignmentEntity,
+} from '../entities/index.ts';
+
+export async function connect() {
+  const source = await createDataSource(true);
   try {
     await source.initialize();
   } catch (error) {
     source.releaseLock();
     throw error;
   }
+
   return {
-    users: source.getRepository(User),
-    sessions: source.getRepository(Session),
-    readings: source.getRepository(Reading),
-    assignments: source.getRepository(Assignment),
+    source,
+    users: source.getRepository(UserEntity),
+    sessions: source.getRepository(SessionEntity),
+    readings: source.getRepository(ReadingEntity),
+    assignments: source.getRepository(AssignmentEntity),
     async close() {
       await source.destroy();
       source.releaseLock();

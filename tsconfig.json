@@ -10,5 +10,5 @@
     "types": ["node", "vite/client"],
     "experimentalDecorators": true
   },
-  "include": ["*.ts", "*.tsx", "server/**/*.ts"]
+  "include": ["shared.ts", "client/**/*.ts", "client/**/*.tsx", "server/**/*.ts"]
 }

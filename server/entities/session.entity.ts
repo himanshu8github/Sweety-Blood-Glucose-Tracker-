@@ -1,20 +1,51 @@
 import {
-  BaseEntity,
   Entity,
   PrimaryColumn,
   Column,
+  CreateDateColumn,
+  UpdateDateColumn,
   ManyToOne,
   JoinColumn,
-} from "typeorm";
-import { User } from "./user.entity.ts";
+  BaseEntity,
+} from 'typeorm';
+import { UserEntity } from './user.entity.ts';
 
-@Entity("sessions")
-export class Session extends BaseEntity {
-  @PrimaryColumn("text", { name: "token_hash" }) tokenHash!: string;
-  @Column("integer", { name: "user_id" }) userId!: number;
-  @ManyToOne(() => User, { nullable: false, onDelete: "CASCADE" })
-  @JoinColumn({ name: "user_id" })
-  user!: User;
-  @Column("timestamptz", { default: () => "now() + interval '7 days'" })
+@Entity('sessions')
+export class SessionEntity extends BaseEntity {
+  @PrimaryColumn({
+    name: 'token_hash',
+    type: 'text',
+  })
+  tokenHash!: string;
+
+  @Column({
+    name: 'user_id',
+    type: 'bigint',
+  })
+  userId!: string;
+
+  @ManyToOne(() => UserEntity, {
+    nullable: false,
+    onDelete: 'CASCADE',
+  })
+  @JoinColumn({
+    name: 'user_id',
+  })
+  user!: UserEntity;
+
+  @Column({
+    type: 'timestamptz',
+    default: () => "now() + interval '7 days'",
+  })
   expires!: Date;
+
+  @CreateDateColumn({
+    name: 'created_at',
+  })
+  createdAt!: Date;
+
+  @UpdateDateColumn({
+    name: 'updated_at',
+  })
+  updatedAt!: Date;
 }

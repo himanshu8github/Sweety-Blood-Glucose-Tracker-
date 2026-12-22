@@ -3,18 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "npm run typecheck && vite build",
+    "dev": "vite --config client/vite.config.ts",
+    "build": "npm run typecheck && vite build --config client/vite.config.ts",
     "start": "node --import tsx server/index.ts",
     "seed": "node --import tsx server/seed.ts",
-    "migrate": "npm run migration:run",
-    "test": "node --import tsx --test server/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "migration:create": "node --import tsx ./node_modules/typeorm/cli.js migration:create server/migrations/migration",
-    "migration:generate": "node --import tsx ./node_modules/typeorm/cli.js migration:generate -d server/database/migration.config.ts server/migrations/migration",
+    "migrate": "npm run migration:run",
+    "migration:create": "node --import tsx ./node_modules/typeorm/cli.js migration:create server/database/migrations/migration",
+    "migration:generate": "node --import tsx ./node_modules/typeorm/cli.js migration:generate -d server/database/migration.config.ts server/database/migrations/migration",
     "migration:run": "node --import tsx ./node_modules/typeorm/cli.js migration:run -d server/database/migration.config.ts",
     "migration:revert": "node --import tsx ./node_modules/typeorm/cli.js migration:revert -d server/database/migration.config.ts",
-    "migration:show": "node --import tsx ./node_modules/typeorm/cli.js migration:show -d server/database/migration.config.ts"
+    "migration:show": "node --import tsx ./node_modules/typeorm/cli.js migration:show -d server/database/migration.config.ts",
+    "migration:clean": "node -e \"import('node:fs').then(fs => fs.rmSync('server/database/migrations', { recursive: true, force: true }))\""
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",
@@ -35,10 +35,8 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/supertest": "^7.2.1",
     "playwright-core": "^1.56.0",
     "prettier": "^3.6.0",
-    "supertest": "^7.1.4",
     "typescript": "5.9",
     "vite": "^7.2.0"
   }

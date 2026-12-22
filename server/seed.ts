@@ -1,7 +1,8 @@
-import type { Role } from "../shared.ts";
-import { connect } from "./database/connection.ts";
-import bcrypt from "bcryptjs";
-import { today } from "../shared.ts";
+import type { Role } from '../shared.ts';
+import { connect } from './database/connection.ts';
+import bcrypt from 'bcryptjs';
+import { today } from '../shared.ts';
+
 const db = await connect();
 
 async function demoUser(
@@ -18,27 +19,30 @@ async function demoUser(
       role,
       passwordHash: await bcrypt.hash(password, 12),
     });
-    return { id: result.identifiers[0].id, created: true };
+    return { id: String(result.identifiers[0].id), created: true };
   }
-  if (user.role !== role) throw Error("Demo account conflict");
+  if (user.role !== role) throw Error('Demo account conflict');
   if (
-    role === "patient" &&
-    (await bcrypt.compare("SweetyDemo123", user.passwordHash))
+    role === 'patient' &&
+    (await bcrypt.compare('SweetyDemo123', user.passwordHash))
   ) {
     await db.users.update(user.id, {
       passwordHash: await bcrypt.hash(password, 12),
     });
-  } else if (!(await bcrypt.compare(password, user.passwordHash)))
-    throw Error("Demo account conflict");
-  return { id: user.id, created: false };
+  } else if (!(await bcrypt.compare(password, user.passwordHash))) {
+    throw Error('Demo account conflict');
+  }
+  return { id: String(user.id), created: false };
 }
+
 try {
   const patient = await demoUser(
-    "Himanshu Choudhary",
-    "demo@example.com",
-    "Sweety@123",
-    "patient",
+    'Himanshu Choudhary',
+    'demo@example.com',
+    'Sweety@123',
+    'patient',
   );
+
   if (patient.created) {
     const samples = [];
     const end = Date.parse(today());
@@ -53,19 +57,22 @@ try {
     }
     await db.readings.insert(samples);
   }
+
   const doctor = await demoUser(
-    "Dr. Meera Shah",
-    "doctor@example.com",
-    "Doctor@123",
-    "doctor",
+    'Dr. Meera Shah',
+    'doctor@example.com',
+    'Doctor@123',
+    'doctor',
   );
+
   await db.assignments
     .createQueryBuilder()
     .insert()
     .values({ doctorId: doctor.id, patientId: patient.id })
     .orIgnore()
     .execute();
-  console.log("Demo patient and doctor ready");
+
+  console.log('Demo patient and doctor ready');
 } finally {
   await db.close();
 }

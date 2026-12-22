@@ -1,21 +1,53 @@
 import {
-  BaseEntity,
   Entity,
   PrimaryColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
   ManyToOne,
   JoinColumn,
-} from "typeorm";
-import { User } from "./user.entity.ts";
+  BaseEntity,
+} from 'typeorm';
+import { UserEntity } from './user.entity.ts';
 
-@Entity("assignments")
-export class Assignment extends BaseEntity {
-  @PrimaryColumn("integer", { name: "doctor_id" }) doctorId!: number;
-  @ManyToOne(() => User, { nullable: false, onDelete: "CASCADE" })
-  @JoinColumn({ name: "doctor_id" })
-  doctor!: User;
+@Entity('assignments')
+export class AssignmentEntity extends BaseEntity {
+  @PrimaryColumn({
+    name: 'doctor_id',
+    type: 'bigint',
+  })
+  doctorId!: string;
 
-  @PrimaryColumn("integer", { name: "patient_id" }) patientId!: number;
-  @ManyToOne(() => User, { nullable: false, onDelete: "CASCADE" })
-  @JoinColumn({ name: "patient_id" })
-  patient!: User;
+  @ManyToOne(() => UserEntity, {
+    nullable: false,
+    onDelete: 'CASCADE',
+  })
+  @JoinColumn({
+    name: 'doctor_id',
+  })
+  doctor!: UserEntity;
+
+  @PrimaryColumn({
+    name: 'patient_id',
+    type: 'bigint',
+  })
+  patientId!: string;
+
+  @ManyToOne(() => UserEntity, {
+    nullable: false,
+    onDelete: 'CASCADE',
+  })
+  @JoinColumn({
+    name: 'patient_id',
+  })
+  patient!: UserEntity;
+
+  @CreateDateColumn({
+    name: 'created_at',
+  })
+  createdAt!: Date;
+
+  @UpdateDateColumn({
+    name: 'updated_at',
+  })
+  updatedAt!: Date;
 }

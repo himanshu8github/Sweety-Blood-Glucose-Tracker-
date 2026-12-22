@@ -1,26 +1,27 @@
-import { config } from "dotenv";
-import { fileURLToPath } from "node:url";
-import "reflect-metadata";
-import { DataSource } from "typeorm";
-import { PGliteDriver } from "typeorm-pglite";
-import { createServer } from "node:net";
-import { once } from "node:events";
+import { config } from 'dotenv';
+import { fileURLToPath } from 'node:url';
+import 'reflect-metadata';
+import { DataSource } from 'typeorm';
+import { PGliteDriver } from 'typeorm-pglite';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
 
 // The OS releases this loopback socket even if the terminal is killed.
 async function lockLocalDatabase() {
   const lock = createServer((socket) => socket.destroy());
-  lock.listen(35432, "127.0.0.1");
+  lock.listen(35432, '127.0.0.1');
   try {
-    await once(lock, "listening");
+    await once(lock, 'listening');
   } catch (error) {
     if (
       !(error instanceof Error) ||
-      !("code" in error) ||
-      error.code !== "EADDRINUSE"
-    )
+      !('code' in error) ||
+      error.code !== 'EADDRINUSE'
+    ) {
       throw error;
+    }
     throw new Error(
-      "Sweety database busy. Stop the other server or seed process first (local lock port 35432).",
+      'Sweety local database is busy. Stop the other server or seed process first (lock port 35432).',
     );
   }
   lock.unref();
@@ -28,12 +29,13 @@ async function lockLocalDatabase() {
 }
 
 config({
-  path: [".env." + (process.env.NODE_ENV || "development"), ".env"],
+  path: [`.env.${process.env.NODE_ENV || 'development'}`, '.env'],
   quiet: true,
 });
 
 function serverConnection() {
   const env = process.env;
+  if (env.POSTGRES_DB_URL) return { url: env.POSTGRES_DB_URL };
   if (env.DATABASE_URL) return { url: env.DATABASE_URL };
   if (!env.POSTGRES_HOST) return null;
   return {
@@ -44,25 +46,28 @@ function serverConnection() {
     database: env.POSTGRES_DATABASE,
   };
 }
-const path = (pattern: string) =>
-  fileURLToPath(new URL(pattern, import.meta.url)).replaceAll("\\", "/");
 
-export async function createDataSource(test = false, runMigrations = false) {
-  const postgres = test ? null : serverConnection();
-  const lock = !test && !postgres ? await lockLocalDatabase() : null;
+const resolvePath = (pattern: string) =>
+  fileURLToPath(new URL(pattern, import.meta.url)).replaceAll('\\', '/');
+
+export async function createDataSource(runMigrations = false) {
+  const postgres = serverConnection();
+  const lock = !postgres ? await lockLocalDatabase() : null;
+
   const source = new DataSource({
-    type: "postgres",
+    type: 'postgres',
     ...(postgres ?? {
       driver: new PGliteDriver({
-        dataDir: test ? "memory://" : ".data",
+        dataDir: '.data',
         parsers: { 1082: (value: string) => value },
       }).driver,
     }),
-    entities: [path("../entities/*.entity.ts")],
-    migrations: [path("../migrations/*.ts")],
+    entities: [resolvePath('../entities/*.entity.ts')],
+    migrations: [resolvePath('./migrations/*.ts')],
     synchronize: false,
     migrationsRun: runMigrations,
-    logging: process.env.DB_LOGGING === "true",
+    logging: process.env.DB_LOGGING === 'true',
   });
+
   return Object.assign(source, { releaseLock: () => lock?.close() });
 }

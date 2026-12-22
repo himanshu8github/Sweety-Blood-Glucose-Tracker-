@@ -1,53 +1,126 @@
-# Sweety
+# Sweety — Blood Glucose Tracker
 
-A TypeScript React glucose diary with an Express API and PostgreSQL. Select a date to compare that day, the month so far and the previous calendar month. Use the pencil to change a reading or move it to another day.
+A TypeScript React + Vite blood glucose tracker with a Node.js, Express, TypeORM, and PostgreSQL backend. Patients can log up to 4 readings per day and inspect daily, month-to-date, and previous month reports. Doctors can view read-only reports for assigned patients.
 
-![Dashboard with sample readings](docs/dashboard.png)
+## Project Structure
 
-[See the reading form](docs/reading.png)
-
-## Run locally
-
-Use Node.js 24.12+ and npm. From the repository root run the following commands.
-
-```sh
-npm ci
-npm run seed
-npm run build
-npm start
+```
+client/                         React + TypeScript + Vite frontend
+  index.html
+  vite.config.ts
+  src/
+    main.tsx
+    App.tsx
+    api.ts
+    utils.ts
+    style.css
+    components/
+      Auth.tsx
+      Brand.tsx
+      Dashboard.tsx
+      Editor.tsx
+      TrendChart.tsx
+server/                         Node.js + Express + TypeORM backend
+  app.ts
+  dto.ts
+  index.ts
+  seed.ts
+  database/
+    connection.ts
+    database.config.ts
+    migration.config.ts
+    migrations/
+      Initial1797900000000.ts
+      AddTimestamps1797900000001.ts
+  entities/
+    index.ts
+    user.entity.ts
+    session.entity.ts
+    reading.entity.ts
+    assignment.entity.ts
+shared.ts                       Shared types, validation, and password helpers
 ```
 
-Open http://localhost:3000 and sign in with `demo@example.com` and `Sweety@123`, or create an account. The optional seed creates 62 days of synthetic data ending today. It upgrades the original seeded password and preserves existing demo readings. Sign in as doctor@example.com with Doctor@123 to view the assigned demo patient. [Doctor dashboard](docs/doctor.png) Use it only for local development.
+## Setup
 
-## Database
+1. Install dependencies:
 
-With no configuration, PGlite runs embedded PostgreSQL and persists data in `.data/`. Stop the API before running the seed in this mode. Only one process should open that directory at a time.
+```sh
+npm install
+```
 
-To use a standalone PostgreSQL server, create a database with `createdb sweety` under a role that can create tables. Copy `.env.example` to `.env` and set `DATABASE_URL` to your connection string, for example `postgresql://localhost:5432/sweety`. Set this before seeding or starting. Both commands run pending [TypeORM migrations](server/migrations) automatically. Run `npm run migrate` to apply them separately with the local server stopped. The first migration adopts existing Sweety tables and deliberately blocks destructive rollback. Take a backup before schema changes. Update [entity definitions](server/entities.ts) and register each new timestamped migration in server/db.ts. Automatic schema synchronization is disabled. Express validates reading and pagination DTOs before calling repositories. The two database options have separate data.
+2. Copy `.env.example` to `.env` and set your PostgreSQL connection URL:
 
-## Development and tests
+```sh
+POSTGRES_DB_URL=postgresql://username:password@localhost:5432/sweety
+```
 
-- Run `npm start` for the API and `npm run dev` in another terminal for the Vite client. Open http://localhost:5173. Vite proxies /api to the configured PORT (default 3000).
-- Run `npm run typecheck` for strict checks across the React client, Express API, migrations and tests. Node runs the server TypeScript directly.
-- Run `npm test` for Supertest integration tests against a fresh in-memory PGlite database. They cover authentication, ownership, validation, daily limits and month boundaries.
-- Run `npm run build` to refresh the client served by Express.
+If `POSTGRES_DB_URL` (or `DATABASE_URL` / `POSTGRES_HOST`) is not set, Sweety falls back to embedded PGlite stored in `.data/`.
 
-## API
+3. Run migrations and seed demo data:
 
-Register or log in with POST /api/register or /api/login. Registration takes name, email and credential. Login takes email and credential. The client fetches GET /api/key and wraps the SHA-256 digest and password together with RSA-OAEP using Web Crypto. The server decrypts the envelope, verifies the digest, checks registration rules and uses bcrypt for storage. This requires localhost or HTTPS. The encrypted credential can be replayed while the process key is active, so never log it. Use a single API process. New passwords require 8-14 characters including uppercase, lowercase, a digit and a special character, without whitespace. Both issue a seven-day HttpOnly session cookie. GET /api/me returns name and role. Public registration creates patients only. Doctors use GET /api/patients and append &patient=ID to the reports query. Assignments are managed in the assignments table. POST /api/logout revokes the session.
+```sh
+npm run migration:run
+npm run seed
+```
+
+Demo accounts (local development only):
+- Patient: `demo@example.com` / `Sweety@123`
+- Doctor: `doctor@example.com` / `Doctor@123`
+
+## Running the App
+
+- **Production build & start:**
+  ```sh
+  npm run build
+  npm start
+  ```
+  Open `http://localhost:3000`.
+
+- **Development mode:**
+  ```sh
+  npm start       # API server on PORT (default 3000)
+  npm run dev     # Vite dev server on http://localhost:5173 (proxies /api)
+  ```
+
+- **Typecheck:**
+  ```sh
+  npm run typecheck
+  ```
+
+## Migrations
+
+All TypeORM migrations live in `server/database/migrations/`.
+
+| Command | Description |
+| --- | --- |
+| `npm run migration:create` | Create an empty migration |
+| `npm run migration:generate` | Generate a migration from entity changes |
+| `npm run migration:run` | Run pending migrations |
+| `npm run migration:revert` | Revert the latest migration |
+| `npm run migration:show` | Show migration status |
+| `npm run migration:clean` | Remove `server/database/migrations/` |
+
+## API Endpoints
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | /api/readings?page=1&limit=20 | Newest days first, up to 100 per page |
-| POST | /api/readings | Add a reading |
-| PUT | /api/readings/:id | Replace a reading |
-| DELETE | /api/readings/:id | Remove a reading |
-| GET | /api/reports?day=2026-10-15 | Daily and month-to-date rows plus all three summaries |
-
-POST and PUT accept JSON such as `{"day":"2026-10-15","slot":0,"value":105}`. Slots 0 through 3 mean fasting, after breakfast, after lunch and after dinner. Values are whole numbers from 40 through 600 mg/dl. The database combines a slot range constraint with a unique user, day and slot key to enforce the daily limit.
+| GET | `/api/key` | Public RSA key for credential encryption |
+| POST | `/api/register` | Create a patient account |
+| POST | `/api/login` | Log in and receive a 7-day HttpOnly cookie |
+| GET | `/api/me` | Return current user profile |
+| POST | `/api/logout` | Revoke session and clear cookie |
+| GET | `/api/patients` | List assigned patients (doctor only) |
+| GET | `/api/readings?page=1&limit=20` | Paginated readings list |
+| POST | `/api/readings` | Add a reading |
+| PUT | `/api/readings/:id` | Update a reading |
+| DELETE | `/api/readings/:id` | Delete a reading |
+| GET | `/api/reports?day=2026-10-15` | Daily, month-to-date, and previous month reports |
 
 ## Notes
 
-- Dates use India time (UTC+05:30). The selected day is inclusive. Averages weight each reading equally. The chart connects daily averages across days with data.
-- Passwords use bcrypt with cost 12. Production cookies require HTTPS when NODE_ENV is production.
-- With more time I would add per-user time zones, login rate limiting, session cleanup, accessible chart data tables and CI against a standalone PostgreSQL service. This demo uses synthetic data and has not been reviewed for handling real patient records.
+- Dates use India time (UTC+05:30).
+- Passwords are hashed with `bcrypt` (cost 12).
+- Database enforces one reading per slot per day and values between 40 and 600 mg/dl.
+- Entities follow a consistent `BaseEntity` pattern with `bigint` primary keys, explicit column mappings, `created_at`, and `updated_at`.
+- With more time, I would add per-user time zones, login rate limiting, and session cleanup jobs.
