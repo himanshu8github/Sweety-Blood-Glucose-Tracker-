@@ -1,4 +1,4 @@
-import type { Database } from "./db.ts";
+import type { Database } from "./database/connection.ts";
 import type { Profile, ReadingRecord, Summary, Reports } from "../shared.ts";
 import type { Request, Response, NextFunction } from "express";
 declare global {

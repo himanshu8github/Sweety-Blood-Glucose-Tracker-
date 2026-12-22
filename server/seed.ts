@@ -1,5 +1,5 @@
 import type { Role } from "../shared.ts";
-import { connect } from "./db.ts";
+import { connect } from "./database/connection.ts";
 import bcrypt from "bcryptjs";
 import { today } from "../shared.ts";
 const db = await connect();

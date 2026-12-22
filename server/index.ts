@@ -1,4 +1,4 @@
-import { connect } from "./db.ts";
+import { connect } from "./database/connection.ts";
 import { createApp } from "./app.ts";
 const port = Number(process.env.PORT || 3000);
 const db = await connect();

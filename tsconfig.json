@@ -5,11 +5,10 @@
     "strict": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "jsx": "react-jsx",
-    "types": ["node", "vite/client"]
+    "types": ["node", "vite/client"],
+    "experimentalDecorators": true
   },
   "include": ["*.ts", "*.tsx", "server/**/*.ts"]
 }

@@ -5,11 +5,16 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",
-    "start": "node server/index.ts",
-    "seed": "node server/seed.ts",
-    "migrate": "node server/migrate.ts",
-    "test": "node --test server/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "start": "node --import tsx server/index.ts",
+    "seed": "node --import tsx server/seed.ts",
+    "migrate": "npm run migration:run",
+    "test": "node --import tsx --test server/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "migration:create": "node --import tsx ./node_modules/typeorm/cli.js migration:create server/migrations/migration",
+    "migration:generate": "node --import tsx ./node_modules/typeorm/cli.js migration:generate -d server/database/migration.config.ts server/migrations/migration",
+    "migration:run": "node --import tsx ./node_modules/typeorm/cli.js migration:run -d server/database/migration.config.ts",
+    "migration:revert": "node --import tsx ./node_modules/typeorm/cli.js migration:revert -d server/database/migration.config.ts",
+    "migration:show": "node --import tsx ./node_modules/typeorm/cli.js migration:show -d server/database/migration.config.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",
@@ -21,6 +26,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "reflect-metadata": "^0.2.2",
+    "tsx": "^4.23.16",
     "typeorm": "^0.3.31",
     "typeorm-pglite": "^0.3.4"
   },
