@@ -1,7 +1,12 @@
 import express from "express";
 import bcrypt from "bcryptjs";
-import { randomBytes, createHash } from "node:crypto";
-import { slots, validate } from "../shared.js";
+import {
+  randomBytes,
+  createHash,
+  generateKeyPairSync,
+  privateDecrypt,
+} from "node:crypto";
+import { slots, validate, strong, passwordHint } from "../shared.js";
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 function stats(rows) {
   const v = rows.map((r) => r.value);
@@ -27,8 +32,26 @@ export function createApp({ query }) {
     );
     next();
   });
+
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  api.get("/key", (req, res) => res.json(publicKey.export({ format: "jwk" })));
   api.post(["/register", "/login"], async (req, res) => {
-    const { name, password, email } = req.body || {};
+    const { name, credential, email } = req.body || {};
+    let password;
+    try {
+      if (typeof credential !== "string") throw Error();
+      const payload = privateDecrypt(
+        { key: privateKey, oaepHash: "sha256" },
+        Buffer.from(credential, "base64"),
+      );
+      password = payload.subarray(32).toString();
+      if (hash(password) !== payload.subarray(0, 32).toString("hex"))
+        throw Error();
+    } catch {
+      return res.status(400).send("Invalid credential. Please try again.");
+    }
     const address = typeof email === "string" ? email.trim().toLowerCase() : "";
     if (
       !/^\S+@\S+\.\S+$/.test(address) ||
@@ -39,15 +62,16 @@ export function createApp({ query }) {
       return res
         .status(400)
         .send(
-          "Enter a valid email and a password of at least 8 characters (maximum 72 bytes).",
+          "Enter a valid email and password. For signup use 8-14 characters including uppercase, lowercase, a number and a special character.",
         );
     let user;
     if (req.path === "/register") {
+      if (!strong(password)) return res.status(400).send(passwordHint);
       if (typeof name !== "string" || !name.trim())
         return res.status(400).send("Enter your name.");
       user = (
         await query(
-          "INSERT INTO users(name,email,password_hash) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id,name",
+          "INSERT INTO users(name,email,password_hash) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id,name,role",
           [name.trim(), address, await bcrypt.hash(password, 12)],
         )
       ).rows[0];
@@ -70,12 +94,12 @@ export function createApp({ query }) {
         secure: process.env.NODE_ENV === "production",
         maxAge: 604800000,
       })
-      .json({ name: user.name });
+      .json({ name: user.name, role: user.role });
   });
   api.use(async (req, res, next) => {
     const user = (
       await query(
-        "SELECT id,name FROM users JOIN sessions ON id=user_id WHERE token_hash=$1 AND expires>now()",
+        "SELECT id,name,role FROM users JOIN sessions ON id=user_id WHERE token_hash=$1 AND expires>now()",
         [req.token],
       )
     ).rows[0];
@@ -83,11 +107,28 @@ export function createApp({ query }) {
     req.user = user;
     next();
   });
-  api.get("/me", (req, res) => res.json({ name: req.user.name }));
+  api.get("/me", (req, res) =>
+    res.json({ name: req.user.name, role: req.user.role }),
+  );
   api.post("/logout", async (req, res) => {
     await query("DELETE FROM sessions WHERE token_hash=$1", [req.token]);
     res.clearCookie("sweety").sendStatus(204);
   });
+
+  api.get("/patients", async (req, res) => {
+    if (req.user.role !== "doctor") return res.sendStatus(403);
+    res.json(
+      (
+        await query(
+          "SELECT id,name FROM users JOIN assignments ON patient_id=id WHERE doctor_id=$1 AND role='patient' ORDER BY name,id",
+          [req.user.id],
+        )
+      ).rows,
+    );
+  });
+  api.use("/readings", (req, res, next) =>
+    req.user.role === "patient" ? next() : res.sendStatus(403),
+  );
   api.get("/readings", async (req, res) => {
     const { page = "1", limit = "20" } = req.query;
     if (
@@ -109,6 +150,21 @@ export function createApp({ query }) {
     );
   });
   api.get("/reports", async (req, res) => {
+    let patient = req.user.id;
+    if (req.user.role === "doctor") {
+      patient = req.query.patient;
+      if (
+        typeof patient !== "string" ||
+        !/^\d{1,9}$/.test(patient) ||
+        !(
+          await query(
+            "SELECT 1 FROM assignments JOIN users ON id=patient_id WHERE doctor_id=$1 AND patient_id=$2 AND role='patient'",
+            [req.user.id, patient],
+          )
+        ).rows.length
+      )
+        return res.sendStatus(403);
+    } else if (req.query.patient !== undefined) return res.sendStatus(403);
     const day = req.query.day;
     const error = validate({ day, slot: 0, value: 100 });
     if (error) return res.status(400).send(error);
@@ -116,7 +172,7 @@ export function createApp({ query }) {
     const rows = (
       await query(
         "SELECT id,day::text,slot,value FROM readings WHERE user_id=$1 AND day BETWEEN ($2::date - interval '1 month')::date AND $3::date ORDER BY day,slot",
-        [req.user.id, first, day],
+        [patient, first, day],
       )
     ).rows;
     const daily = rows.filter((r) => r.day === day);

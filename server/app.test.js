@@ -1,3 +1,4 @@
+import { protect } from "../shared.js";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
@@ -8,7 +9,12 @@ after(() => db.close());
 const app = createApp(db);
 const a = request.agent(app),
   b = request.agent(app);
-const account = { name: "Test", email: "a@example.org", password: "abcdefghi" };
+const key = (await request(app).get("/api/key")).body;
+const account = {
+  name: "Test",
+  email: "a@example.org",
+  credential: await protect("Test@123", key),
+};
 const r = { day: "2024-02-29", slot: 0, value: 101 };
 test("registration, logout and login", async () => {
   await a.post("/api/register").send(account).expect(200);
@@ -80,4 +86,41 @@ test("previous December, selected day and month to date exclude later dates", as
   });
   assert.equal(stats[0].high, 101);
   assert.equal(stats[2].low, 600);
+});
+
+test("doctor can only read assigned reports", async () => {
+  const doctor = request.agent(app);
+  await doctor
+    .post("/api/register")
+    .send({ ...account, email: "doc@example.org", role: "doctor" })
+    .expect(200);
+  await doctor.get("/api/patients").expect(403);
+  await db.query(
+    "UPDATE users SET role='doctor' WHERE email='doc@example.org'",
+  );
+  await db.query(
+    "INSERT INTO assignments SELECT d.id,p.id FROM users d, users p WHERE d.role='doctor' AND p.email='a@example.org'",
+  );
+  const { body } = await doctor.get("/api/patients").expect(200);
+  assert.equal(body.length, 1);
+  const url = "/api/reports?day=2024-01-01&patient=";
+  await doctor.get(url + body[0].id).expect(200);
+  await doctor.get(url + 999).expect(403);
+  await a.get(url + body[0].id).expect(403);
+  await doctor.post("/api/readings").send(r).expect(403);
+});
+test("rejects weak or oversized passwords", async () => {
+  for (const password of [
+    "test@123",
+    "TEST@123",
+    "Test1234",
+    "Test@abc",
+    "A@1a",
+    "TooLongPass@123",
+  ]) {
+    await request(app)
+      .post("/api/register")
+      .send({ ...account, credential: await protect(password, key) })
+      .expect(400, /8.*14/);
+  }
 });

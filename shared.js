@@ -21,3 +21,32 @@ export function validate({ day, slot, value }) {
   if (!Number.isInteger(value) || value < 40 || value > 600)
     return "Enter a whole number between 40 and 600 mg/dl.";
 }
+
+export const passwordHint =
+  "Use 8-14 characters with uppercase, lowercase, a number and a special character.";
+export function strong(password) {
+  return (
+    /^[^\s]{8,14}$/u.test(password) &&
+    /[A-Z]/.test(password) &&
+    /[a-z]/.test(password) &&
+    /[0-9]/.test(password) &&
+    /[^a-zA-Z0-9\s]/.test(password)
+  );
+}
+export async function protect(password, key) {
+  const bytes = new TextEncoder().encode(password);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const publicKey = await crypto.subtle.importKey(
+    "jwk",
+    key,
+    { name: "RSA-OAEP", hash: "SHA-256" },
+    false,
+    ["encrypt"],
+  );
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "RSA-OAEP" },
+    publicKey,
+    new Uint8Array([...new Uint8Array(digest), ...bytes]),
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(encrypted)));
+}

@@ -1,8 +1,11 @@
+import { strong, protect, passwordHint } from "./shared.js";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Droplet,
   Plus,
+  Eye,
+  EyeOff,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -38,18 +41,18 @@ function Brand() {
   );
 }
 function Auth({ login }) {
+  const [visible, show] = useState(false);
   const [signup, set] = useState(false),
     [error, fail] = useState("");
   async function submit(e) {
     e.preventDefault();
     try {
-      login(
-        await api(
-          signup ? "register" : "login",
-          "POST",
-          Object.fromEntries(new FormData(e.target)),
-        ),
+      const { password, ...fields } = Object.fromEntries(
+        new FormData(e.target),
       );
+      if (signup && !strong(password)) return fail(passwordHint);
+      fields.credential = await protect(password, await api("key"));
+      login(await api(signup ? "register" : "login", "POST", fields));
     } catch (e) {
       fail(e.message);
     }
@@ -74,21 +77,31 @@ function Auth({ login }) {
           Email
           <input required type="email" name="email" />
         </label>
-        <label>
-          Password
+        <label htmlFor="pass">Password</label>
+        <div className="password">
           <input
+            id="pass"
             required
-            type="password"
+            type={visible ? "text" : "password"}
             name="password"
-            minLength="8"
-            placeholder="At least 8 characters"
+            autoComplete={signup ? "new-password" : "current-password"}
+            placeholder="Enter password"
           />
-        </label>
+          <button
+            type="button"
+            aria-label={visible ? "Hide password" : "Show password"}
+            onClick={() => show(!visible)}
+          >
+            {visible ? <EyeOff /> : <Eye />}
+          </button>
+        </div>
+        {signup && <p>{passwordHint}</p>}
         <div role="alert">{error}</div>
         <button className="primary">{signup ? "Sign up" : "Log in"}</button>
         <button
           type="button"
           onClick={() => {
+            show(false);
             set(!signup);
             fail("");
           }}
@@ -214,8 +227,8 @@ function Trend({ rows, day }) {
     >
       <defs>
         <linearGradient id="shade" x2="0" y2="1">
-          <stop stopColor="#8062ef" stopOpacity=".28" />
-          <stop offset="1" stopColor="#8062ef" stopOpacity="0" />
+          <stop stopColor="#222222" stopOpacity=".28" />
+          <stop offset="1" stopColor="#222222" stopOpacity="0" />
         </linearGradient>
       </defs>
       {[0, 1, 2, 3, 4].map((i) => (
@@ -224,7 +237,7 @@ function Trend({ rows, day }) {
             {min + i * step}
           </text>
           <path
-            stroke="#eae9f1"
+            stroke="#eeeeee"
             strokeDasharray="4 4"
             d={"M42 " + (186 - i * 40) + "h465"}
           />
@@ -246,7 +259,7 @@ function Trend({ rows, day }) {
       <polyline
         points={path}
         fill="none"
-        stroke="#7152de"
+        stroke="#222222"
         strokeWidth="3"
         strokeLinejoin="round"
       />
@@ -257,7 +270,7 @@ function Trend({ rows, day }) {
           cy={y(v)}
           r="4"
           fill="white"
-          stroke="#7152de"
+          stroke="#222222"
           strokeWidth="2"
         >
           <title>
@@ -269,6 +282,18 @@ function Trend({ rows, day }) {
   );
 }
 function Dashboard({ user, login }) {
+  const doctor = user.role === "doctor";
+  const [patients, list] = useState(null),
+    [patient, choose] = useState("");
+  useEffect(() => {
+    if (doctor)
+      api("patients")
+        .then((rows) => {
+          list(rows);
+          choose(String(rows[0]?.id || ""));
+        })
+        .catch((e) => fail(e.message));
+  }, [doctor]);
   const [day, select] = useState(today),
     [data, set] = useState(null),
     [edit, open] = useState(null),
@@ -278,7 +303,8 @@ function Dashboard({ user, login }) {
     let live = true;
     set(null);
     fail("");
-    api("reports?day=" + day)
+    if (doctor && !patient) return;
+    api("reports?day=" + day + (doctor ? "&patient=" + patient : ""))
       .then((r) => {
         if (live) set(r);
       })
@@ -288,7 +314,7 @@ function Dashboard({ user, login }) {
     return () => {
       live = false;
     };
-  }, [day, version]);
+  }, [day, version, patient, doctor]);
   const first = day.slice(0, 7) + "-01",
     prev = shift(first, -1);
   const dates = [fmt(day), "1 – " + fmt(day), "1 – " + fmt(prev)];
@@ -318,8 +344,33 @@ function Dashboard({ user, login }) {
       <main>
         <div className="row top">
           <div>
-            <h1>Glucose overview</h1>
-            <p>Track your readings and daily averages in mg/dl.</p>
+            <h1>{doctor ? "Doctor dashboard" : "Glucose overview"}</h1>
+            {doctor ? (
+              patients?.length ? (
+                <label>
+                  Assigned patient (read only)
+                  <select
+                    value={patient}
+                    onChange={(e) => {
+                      set(null);
+                      choose(e.target.value);
+                    }}
+                  >
+                    {patients.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p>
+                  {patients ? "No patients assigned yet." : "Loading patients..."}
+                </p>
+              )
+            ) : (
+              <p>Track your readings and daily averages in mg/dl.</p>
+            )}
           </div>
           <div className="row controls">
             <div className="row picker">
@@ -347,13 +398,15 @@ function Dashboard({ user, login }) {
                 <ChevronRight />
               </button>
             </div>
-            <button
-              className="primary"
-              onClick={() => open({ day, slot: Math.max(0, missing) })}
-            >
-              <Plus />
-              Add reading
-            </button>
+            {!doctor && (
+              <button
+                className="primary"
+                onClick={() => open({ day, slot: Math.max(0, missing) })}
+              >
+                <Plus />
+                Add reading
+              </button>
+            )}
           </div>
         </div>
         <div role="alert">{error}</div>
@@ -405,7 +458,9 @@ function Dashboard({ user, login }) {
                         <Icon />
                         {s}
                       </span>
-                      {r ? (
+                      {doctor ? (
+                        <b>{r?.value ?? "-"}</b>
+                      ) : r ? (
                         <>
                           <b>{r.value}</b>
                           <button title={"Edit " + s} onClick={() => open(r)}>

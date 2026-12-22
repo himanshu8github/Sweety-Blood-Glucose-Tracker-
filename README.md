@@ -17,7 +17,7 @@ npm run build
 npm start
 ```
 
-Open http://localhost:3000 and sign in with `demo@example.com` and `SweetyDemo123`, or create an account. The optional seed creates 62 days of synthetic data ending today. It skips an existing demo address. Use it only for local development.
+Open http://localhost:3000 and sign in with `demo@example.com` and `Sweety@123`, or create an account. The optional seed creates 62 days of synthetic data ending today. It upgrades the original seeded password and preserves existing demo readings. Sign in as doctor@example.com with Doctor@123 to view the assigned demo patient. [Doctor dashboard](docs/doctor.png) Use it only for local development.
 
 ## Database
 
@@ -33,7 +33,7 @@ To use a standalone PostgreSQL server, create a database with `createdb sweety` 
 
 ## API
 
-Register or log in with POST /api/register or /api/login. Registration takes name, email and password. Login takes email and password. Both issue a seven-day HttpOnly session cookie. GET /api/me returns the signed-in name. POST /api/logout revokes the session.
+Register or log in with POST /api/register or /api/login. Registration takes name, email and credential. Login takes email and credential. The client fetches GET /api/key and wraps the SHA-256 digest and password together with RSA-OAEP using Web Crypto. The server decrypts the envelope, verifies the digest, checks registration rules and uses bcrypt for storage. This requires localhost or HTTPS. The encrypted credential can be replayed while the process key is active, so never log it. Use a single API process. New passwords require 8-14 characters including uppercase, lowercase, a digit and a special character, without whitespace. Both issue a seven-day HttpOnly session cookie. GET /api/me returns name and role. Public registration creates patients only. Doctors use GET /api/patients and append &patient=ID to the reports query. Assignments are managed in the assignments table. POST /api/logout revokes the session.
 
 | Method | Path | Purpose |
 | --- | --- | --- |

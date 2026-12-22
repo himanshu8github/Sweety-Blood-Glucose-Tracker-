@@ -2,8 +2,8 @@
   box-sizing: border-box;
 }
 body {
-  background: #f6f6fb;
-  color: #242039;
+  background: #f6f6f6;
+  color: #161616;
   font:
     15px "Segoe UI",
     sans-serif;
@@ -15,7 +15,7 @@ nav {
 }
 header {
   background: white;
-  border-bottom: 1px solid #e7e6ef;
+  border-bottom: 1px solid #e7e7e7;
 }
 nav {
   height: 78px;
@@ -37,15 +37,15 @@ span,
 .brand {
   font-size: 26px;
   letter-spacing: -1px;
-  color: #6742cf;
+  color: #444444;
   gap: 5px;
 }
 .avatar,
 .slot span svg,
 h2 svg {
   padding: 8px;
-  background: #f0ecff;
-  color: #714bd9;
+  background: #f0f0f0;
+  color: #444444;
   border-radius: 11px;
   width: 37px;
   height: 37px;
@@ -68,7 +68,7 @@ button {
   cursor: pointer;
   font-weight: 600;
   justify-content: center;
-  color: #6b6681;
+  color: #444444;
   padding: 8px;
 }
 button svg {
@@ -76,8 +76,8 @@ button svg {
   height: 18px;
 }
 button:hover {
-  background: #f0edff;
-  color: #6544ca;
+  background: #f0f0f0;
+  color: #444444;
 }
 button:disabled {
   opacity: 0.4;
@@ -85,12 +85,12 @@ button:disabled {
 }
 .primary,
 section:first-of-type article:first-child {
-  background: linear-gradient(115deg, #7352df, #5936bc);
+  background: linear-gradient(115deg, #444444, #181818);
   color: white;
 }
 .primary {
   padding: 14px 20px;
-  box-shadow: 0 4px 10px #512ac31a;
+  box-shadow: 0 4px 10px #1818181a;
 }
 .primary:hover {
   filter: brightness(0.93);
@@ -109,18 +109,18 @@ h1 {
   letter-spacing: -1px;
 }
 p {
-  color: #706d85;
+  color: #444444;
   margin-top: 7px;
   font-size: 14px;
 }
 .picker,
 article,
 form {
-  border: 1px solid #e6e4ef;
+  border: 1px solid #e6e6e6;
   background: white;
   border-radius: 19px;
   padding: 25px;
-  box-shadow: 0 3px 9px #35305604;
+  box-shadow: 0 3px 9px #18181804;
 }
 .picker {
   padding: 3px;
@@ -147,20 +147,20 @@ small {
   font-size: 12px;
   border-radius: 20px;
   padding: 6px 9px;
-  background: #f4f3f9;
+  background: #f4f4f4;
 }
 .metrics,
 .empty {
   margin-top: 20px;
-  border-top: 1px solid #eceaf4;
+  border-top: 1px solid #ececec;
   padding-top: 18px;
-  color: #726f85;
+  color: #444444;
   font-size: 14px;
 }
 .metrics b {
   display: block;
   font-size: 26px;
-  color: #272339;
+  color: #161616;
   margin-top: 4px;
 }
 section:first-of-type article:first-child :is(p, .metrics, b, h2 svg) {
@@ -177,7 +177,7 @@ section:first-of-type article:first-child :is(small, svg) {
   margin-bottom: 16px;
 }
 .slot {
-  border-top: 1px solid #eeeef4;
+  border-top: 1px solid #eeeeee;
   min-height: 64px;
   gap: 5px;
 }
@@ -190,28 +190,28 @@ section:first-of-type article:first-child :is(small, svg) {
   margin-right: 12px;
 }
 .s0 span svg {
-  background: #fff2d9;
-  color: #b47514;
+  background: #ffffff;
+  color: #b4b4b4;
 }
 .s1 span svg {
-  background: #ffebea;
-  color: #c65745;
+  background: #ffffff;
+  color: #c6c6c6;
 }
 .s2 span svg {
-  background: #e1f7f3;
-  color: #238276;
+  background: #e1e1e1;
+  color: #161616;
 }
 article > svg {
   width: 100%;
   margin-top: 12px;
-  fill: #76718b;
+  fill: #444444;
   font-size: 13px;
 }
 .auth {
   display: grid;
   place-items: center;
   min-height: 100vh;
-  background: radial-gradient(ellipse, #e5dfff, transparent 70%);
+  background: radial-gradient(ellipse, #e5e5e5, transparent 70%);
 }
 form {
   padding: 34px;
@@ -228,7 +228,7 @@ label {
 label input,
 select {
   display: block;
-  border: 1px solid #d8d6e3;
+  border: 1px solid #d8d8d8;
   width: 100%;
   margin-top: 7px;
   font-weight: 400;
@@ -239,7 +239,7 @@ form > button {
 }
 [role="alert"]:not(:empty) {
   margin-top: 14px;
-  color: #ae2641;
+  color: #aeaeae;
 }
 dialog {
   padding: 0;
@@ -248,7 +248,7 @@ dialog {
   color: inherit;
 }
 dialog::backdrop {
-  background: #18152e66;
+  background: #16161666;
 }
 @media (max-width: 1050px) {
   section,
@@ -305,4 +305,26 @@ dialog::backdrop {
   h2 {
     font-size: 17px;
   }
+}
+
+.password {
+  position: relative;
+  margin-top: 7px;
+}
+.password input {
+  border: 1px solid #ddd;
+  width: 100%;
+  padding-right: 48px;
+}
+.password button {
+  position: absolute;
+  right: 5px;
+  top: 4px;
+}
+.primary,
+section:first-of-type article:first-child {
+  background: linear-gradient(115deg, #323232, #080808);
+}
+[role="alert"] {
+  font-weight: 600;
 }
