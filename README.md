@@ -43,13 +43,15 @@ shared.ts                       Shared types, validation, and password helpers
 
 ## Setup
 
-1. Install dependencies:
+Use Node.js 22.12+ or 24 (tested on 24) and npm. Run all commands from the repository root. The React client and Express server share one package.json and node_modules directory.
+
+1. Install dependencies from the lockfile:
 
 ```sh
-npm install
+npm ci
 ```
 
-2. Copy `.env.example` to `.env` and set your PostgreSQL connection URL:
+2. Copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell). For a local demo, leave the connection fields blank. To use a PostgreSQL server, create an empty database with `createdb sweety` or pgAdmin. Set the URL below using a role with permission to create tables in that database:
 
 ```sh
 POSTGRES_DB_URL=postgresql://username:password@localhost:5432/sweety
@@ -57,7 +59,7 @@ POSTGRES_DB_URL=postgresql://username:password@localhost:5432/sweety
 
 If `POSTGRES_DB_URL` (or `DATABASE_URL` / `POSTGRES_HOST`) is not set, Sweety falls back to embedded PGlite stored in `.data/`.
 
-3. Run migrations and seed demo data:
+3. Run migrations and seed demo data. Stop the app first when using embedded storage, which allows one process at a time. The server also runs pending migrations on startup.
 
 ```sh
 npm run migration:run
@@ -87,6 +89,14 @@ Demo accounts (local development only):
   ```sh
   npm run typecheck
   ```
+
+## Tests
+
+Run `npm test` from the root. The API tests start Express on a temporary port and migrate a fresh in-memory PGlite database. They ignore your configured database and need no seed data. They cover authentication and logout, invalid readings, slot limits, report ranges across a year boundary, and patient access controls for reading changes.
+
+## Screenshots
+
+[Patient dashboard](docs/dashboard.png) · [Reading form](docs/reading.png) · [Doctor dashboard](docs/doctor.png)
 
 ## Migrations
 
