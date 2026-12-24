@@ -81,7 +81,12 @@ export function Editor({ draft, onClose, onSaved }: EditorProps) {
         if (e.target === dialogRef.current) onClose();
       }}
     >
-      <form className="modal-card" onSubmit={handleSubmit} noValidate>
+      <form
+        className="modal-card"
+        onSubmit={handleSubmit}
+        onChange={() => setError('')}
+        noValidate
+      >
         <div className="modal-header">
           <div>
             <h2>
