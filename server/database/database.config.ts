@@ -50,15 +50,15 @@ function serverConnection() {
 const resolvePath = (pattern: string) =>
   fileURLToPath(new URL(pattern, import.meta.url)).replaceAll('\\', '/');
 
-export async function createDataSource(runMigrations = false) {
-  const postgres = serverConnection();
-  const lock = !postgres ? await lockLocalDatabase() : null;
+export async function createDataSource(runMigrations = false, inMemory = false) {
+  const postgres = inMemory ? null : serverConnection();
+  const lock = !postgres && !inMemory ? await lockLocalDatabase() : null;
 
   const source = new DataSource({
     type: 'postgres',
     ...(postgres ?? {
       driver: new PGliteDriver({
-        dataDir: '.data',
+        dataDir: inMemory ? 'memory://' : '.data',
         parsers: { 1082: (value: string) => value },
       }).driver,
     }),

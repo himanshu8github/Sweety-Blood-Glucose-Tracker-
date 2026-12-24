@@ -6,8 +6,8 @@ import {
   AssignmentEntity,
 } from '../entities/index.ts';
 
-export async function connect() {
-  const source = await createDataSource(true);
+export async function connect({ inMemory = false } = {}) {
+  const source = await createDataSource(true, inMemory);
   try {
     await source.initialize();
   } catch (error) {
